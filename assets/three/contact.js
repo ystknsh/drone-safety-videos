@@ -219,9 +219,11 @@ function refineContact(insideAt, lo, hi, contactsNow) {
 }
 
 // Nearest pair between body capsules and active hazard discs, measured surface to surface:
-// { part, hazard, gap, from, to } — from = on the body part's surface, to = on the disc.
-function nearestHazard(body, hazards) {
-  const parts = collidersOf(body).filter((c) => c.kind === 'capsule'), discs = collidersOf(hazards).filter((c) => !c.solid);
+// { part, hazard, gap, from, to } — from = on the body part's surface, to = on the disc. `onlyPart` (a collider name)
+// measures from that part alone. null when there is no such pair (no active disc).
+function nearestHazard(body, hazards, onlyPart) {
+  const parts = collidersOf(body).filter((c) => c.kind === 'capsule' && (!onlyPart || c.name === onlyPart));
+  const discs = collidersOf(hazards).filter((c) => !c.solid);
   const pairs = parts.flatMap((p) => discs.map((d) => ({ p, d, gap: capsuleGap(p, d) })));
   if (!pairs.length) return null;
   const best = pairs.reduce((x, y) => (y.gap < x.gap ? y : x));

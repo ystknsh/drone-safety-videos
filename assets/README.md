@@ -12,6 +12,7 @@ three.js r147（CDN から読む、グローバルの `THREE`）で描く部品�
 | `ground.js` | 地面と格子、寸法線、地面の輪（危険範囲・立ち位置） | `makeGround()`、`makeDimension().set(a, b)`（`.length` で長さ）、`makeZone(半径, 色)` |
 | `drone.js` | 4 枚プロペラの汎用機（特定の製品に似せない）。対角 0.9 m | `makeDrone({ guards })`、`setSpin(回転数, 速さ0..1)`、`setGuards(on)`、`setBroken(i, on)` と `.fragment`（折れた先。`bladeMatrix(i)` を与えると折れる前の位置に重なる）、`skidPoint(側, 0..1)` / `armPoint(i, 0..1)`（掴む位置。機体の座標）、`toWorld(点)`、`.battery`、`.landedHeight_m` |
 | `dummy.js` | 衝突試験用のダミー人形（身長約 1.9 m、+z を向く） | `makeDummy()`、`pose({ 関節: [x, y, z]° })`、`blendPose(a, b, k)`、`reach('R', 目標の位置)`（腕の IK。`pose` の後に呼ぶ。肩・肘を上書きし、手首はまっすぐにする）、`hit(部位, 0..1)`、`worldOf(部位)`、`selfContacts(dummy)` |
+| `vehicle.js` | 乗用車（特定の車種に似せない。箱の組み合わせ）。長さ 4.4 m、幅 1.8 m、屋根 1.45 m | `makeCar()` → `{ group, roofHeight_m, sideZ_m(±1) }`。車体と客室は当たり判定（箱）を持つ |
 | `contact.js` | 接触判定（物理エンジンは使わない） | `collidersOf(root)`、`penetrations(a, b)`、`hazardContacts(体, 機体)`、`nearestHazard(体, 機体)`、`findFirstContact(...)` |
 | `scene.js` | 場面の決まりごと（`SCENE`）と、mulmocast が呼ぶ `render()` | 下の「場面の書き方」 |
 
