@@ -103,7 +103,7 @@ const DRONE_PARTS = {
   battery: (drone) => drone.battery.localToWorld(new THREE.Vector3(0, DRONE.battery[1] / 2, 0)),
 };
 
-// Fades a callout in over `fade_s` from `from` and out from `to` (scene seconds).
+// Fades a callout in over CALLOUT_FADE_S from `from`, and out so that it is gone by `to` (scene seconds).
 const CALLOUT_FADE_S = 0.4;
 const calloutOpacity = (t, from, to) => Math.min(clamp01((t - from) / CALLOUT_FADE_S), clamp01((to - t) / CALLOUT_FADE_S));
 
