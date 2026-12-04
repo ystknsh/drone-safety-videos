@@ -26,8 +26,13 @@ if (!process.env.ELEVENLABS_API_KEY) {
   process.exit(2);
 }
 
-// Messages from the request (a bad header value, an error body) may contain the key: never print it.
-const key = process.env.ELEVENLABS_API_KEY;
+// Nothing printed may contain the key: a malformed one is refused before any request, a request error is reported
+// by its name only, and an error body has the key (as sent) masked.
+const key = process.env.ELEVENLABS_API_KEY.trim();
+if (!/^[\x21-\x7e]+$/.test(key)) {
+  console.error("ELEVENLABS_API_KEY has spaces, line breaks or other characters a key cannot have");
+  process.exit(2);
+}
 const redact = (text) => String(text).split(key).join("<ELEVENLABS_API_KEY>");
 let response;
 try {
@@ -37,7 +42,7 @@ try {
     body: JSON.stringify({ prompt: video.bgm.prompt, music_length_ms: Math.round(video.bgm.seconds * 1000), model_id: "music_v1", force_instrumental: true }),
   });
 } catch (error) {
-  console.error(`ElevenLabs music: request failed: ${redact(error.message)}`);
+  console.error(`ElevenLabs music: request failed (${error.name}${error.cause?.code ? ` ${error.cause.code}` : ""})`);
   process.exit(1);
 }
 if (!response.ok) {
