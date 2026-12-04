@@ -12,6 +12,9 @@ export async function loadVideo(id) {
   return { ...video, id, dir, scenesDir: join(dir, "scenes") };
 }
 
+// Where a video's generated background music goes (scripts/make-bgm.mjs writes it; it is not committed).
+export const bgmPath = (id) => join(ROOT, "output", "bgm", `${id}.mp3`);
+
 // The 3D beats of a video, in the form check-scenes.mjs and beatScript() take.
 export const threeBeats = (video) => video.beats.filter((b) => b.kind === "three")
   .map((b) => ({ id: b.id, name: `${video.id}/${b.id}`, seconds: b.seconds, dir: video.scenesDir, prelude: video.prelude ?? [] }));

@@ -6,6 +6,13 @@ export default {
   description: "NTSB 事故報告 CEN21LA224（2021年）にもとづく再現。飛行中の機体の着陸脚をつかみ、バッテリーを外そうとした手にプロペラが当たった。",
   prelude: ["world.js"],
   style: "style.html",
+  // Background music (scripts/make-bgm.mjs). `volume` is mulmocast's bgmVolume: set by measuring the mix so the
+  // music stays well under the narration.
+  bgm: {
+    prompt: "Calm, serious instrumental underscore for a workplace safety training video. Soft sustained synth pads, a slow muted piano motif and light low pulse, about 80 BPM, neutral and attentive mood, no drums hits, no build-ups, no vocals. Even level throughout so it can sit under narration.",
+    seconds: 120,
+    volume: 0.1,
+  },
   beats: [
     {
       id: "title", kind: "three", seconds: 8,

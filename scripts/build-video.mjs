@@ -6,11 +6,13 @@
 // Usage: node scripts/build-video.mjs <id> [--silent] [--only beat,beat]
 //   --silent: no narration; --only: just those beats (for checking a few scenes quickly). Either writes to
 //   output/<id>-draft.json instead of the video's own script.
+// A video with a `bgm` entry needs its music generated first (scripts/make-bgm.mjs); without one, mulmocast would mix
+// in its own default music, so `bgm` is required.
 // Render: npx mulmocast@latest movie videos/<id>/<id>.json -o output/<id>
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { FPS, PREVIEW_DIR, ROOT, beatScript, read, sceneSource } from "./preview-config.mjs";
-import { loadVideo, threeBeats } from "./video-config.mjs";
+import { bgmPath, loadVideo, threeBeats } from "./video-config.mjs";
 import { checkScenes } from "./check-scenes.mjs";
 
 const THREE_VERSION = "0.147.0";
@@ -58,11 +60,16 @@ if (only && !only.every((b) => video.beats.some((beat) => beat.id === b))) {
   console.error(`--only: unknown beat in "${only.join(",")}" (beats: ${video.beats.map((b) => b.id).join(", ")})`);
   process.exit(2);
 }
+if (!video.bgm || !existsSync(bgmPath(id))) {
+  console.error(video.bgm ? `no background music at ${bgmPath(id)} — run: node scripts/make-bgm.mjs ${id}` : `${id}: video.mjs needs a bgm entry`);
+  process.exit(1);
+}
 if (!checkScenes(threeBeats(video))) {
   console.error("scene check failed — script not written");
   process.exit(1);
 }
 
+const outPath = draft ? join(ROOT, "output", `${id}-draft.json`) : join(video.dir, `${id}.json`);
 const script = {
   $mulmocast: { version: "1.1" },
   title: video.title,
@@ -70,11 +77,10 @@ const script = {
   lang: "ja",
   canvasSize: CANVAS,
   speechParams: { speakers: { Narrator: { ...VOICE, isDefault: true } } },
-  audioParams: { padding: BEAT_GAP_S, concurrency: 1 },
+  audioParams: { padding: BEAT_GAP_S, concurrency: 1, bgm: { kind: "path", path: relative(dirname(outPath), bgmPath(id)) }, bgmVolume: video.bgm.volume },
   beats: video.beats.filter((beat) => !only || only.includes(beat.id)).map((beat) => beatOf(video, beat, silent)),
 };
 
-const outPath = draft ? join(ROOT, "output", `${id}-draft.json`) : join(video.dir, `${id}.json`);
 mkdirSync(join(ROOT, "output"), { recursive: true });
 writeFileSync(outPath, `${JSON.stringify(script, null, 1)}\n`);
 console.log(`wrote ${outPath} (${script.beats.length} beats)`);
