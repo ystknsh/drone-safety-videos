@@ -98,8 +98,10 @@ function buildHead(spine, M, parts, joints) {
   neck.position.y = D.neck.up;
   neck.add(limb(D.neck.r, D.neck.len, M.joint, D.neck.len / 2, 'neck'));
   parts.head = shadowed(new THREE.Mesh(new THREE.SphereGeometry(D.head.r, 32, 24), M.skin()));
-  // local units are divided by the y stretch, so this half-length becomes r * (stretch - 1) in the world
-  tagCollider(parts.head, 'head', capsuleSpec(D.head.r, D.head.r * (D.head.stretch - 1) / D.head.stretch));
+  // The head is a sphere stretched along y (an ellipsoid with half-height r * stretch). Its capsule has world
+  // half-length r * (stretch - 1) and radius r: same top and sides, and it contains the ellipsoid
+  // (x² + (y - r(s-1))² <= r² holds for every ellipsoid point with y > r(s-1)). Local units are divided by the stretch.
+  tagCollider(parts.head, 'head', { ...capsuleSpec(D.head.r, D.head.r * (D.head.stretch - 1) / D.head.stretch), stretchChecked: true });
   parts.head.scale.y = D.head.stretch;
   parts.head.position.y = D.head.up;
   neck.add(parts.head);
@@ -185,7 +187,8 @@ const IK = {
   minFold: 1.001,                             // nor fold it completely shut
   defaultPole: [0, -1, -0.4],                 // elbows point down and a little back (in the dummy's own frame)
   fallbackPoles: [[0, 0, 1], [1, 0, 0]],      // used when the pole is parallel to the reach (dummy frame)
-  parallel: 1e-6,
+  parallel: 1e-6,                             // |pole x reach| below this: pick another pole
+  singular_m2: 1e-18,                         // target on the shoulder itself: no direction to keep
 };
 
 // Two-bone arm IK: puts the centre of the hand on `target` (world). The elbow bends toward `pole`, a direction in
@@ -200,7 +203,7 @@ function reachArm(dummy, side, target, pole = IK.defaultPole) {
   const upper = D.upperArm.elbow, lower = D.forearm.wrist + D.hand.drop;
   const toTarget = new THREE.Vector3().subVectors(target, S);
   const reach = Math.max(Math.abs(upper - lower) * IK.minFold, Math.min(toTarget.length(), (upper + lower) * IK.maxStretch));
-  const dir = toTarget.lengthSq() > IK.parallel ? toTarget.normalize() : dummyAxis(dummy, [0, 0, 1]);
+  const dir = toTarget.lengthSq() > IK.singular_m2 ? toTarget.normalize() : dummyAxis(dummy, [0, 0, 1]);
   const cosShoulder = (upper * upper + reach * reach - lower * lower) / (2 * upper * reach);
   const elbowPos = S.clone().addScaledVector(dir, upper * cosShoulder)
     .addScaledVector(bendDirection(dummy, dir, pole), upper * Math.sqrt(Math.max(0, 1 - cosShoulder * cosShoulder)));

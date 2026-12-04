@@ -9,13 +9,17 @@
 //   { kind: 'disc', R, halfThickness }      the swept volume of a spinning rotor (a short solid cylinder)
 // `solid: false` marks hazards (rotor discs): touching them is an event to show, not a modelling error.
 // `active: false` switches a collider off (a stopped rotor has no swept disc).
-// Scale: capsules, rods and discs need equal scale on the two axes across their axis (a round cross-section);
-// anything else throws, as does any non-finite position, size or gap — a check must fail loudly, never pass quietly.
+// Scale: capsules, rods and discs need equal scale on the two axes across their axis (a round cross-section), and a
+// capsule also along it, unless its spec says `stretchChecked: true` (its author has shown that the capsule — segment
+// stretched, radius not — still encloses the stretched mesh, as the head does). Anything else throws, as does any
+// non-finite position, size or gap — a check must fail loudly, never pass quietly.
 
 const CONTACT = {
   touch_m: 0.003,        // overlaps up to this depth count as touching (a grip), deeper ones as penetration
   ternaryIters: 48,      // golden-section search along a segment (the distance functions are convex)
-  scanStep_s: 1 / 120,   // first-contact search step; scripts/check-scenes.mjs verifies nothing can pass a disc in one step
+  maxSpeed_mps: 8,       // default speed limit of any collider point (a drone falling 3 m reaches 7.7 m/s); SCENE.maxSpeed_mps overrides
+  maxStep_s: 1 / 120,    // longest first-contact search step (also how late a rotor switched on round a hand can be seen)
+  minStep_s: 1e-4,       // shortest step: a graze shallower than 2 * maxSpeed * minStep (1.6 mm) can be missed
   refineIters: 24,       // bisection on the crossing
   scaleTolerance: 1e-6,
 };
@@ -33,7 +37,10 @@ function crossScale(object, name) {
 }
 
 function capsuleShape(object, c) {
-  const { across } = crossScale(object, c.name);
+  const { across, along } = crossScale(object, c.name);
+  if (c.kind === 'capsule' && !c.stretchChecked && Math.abs(along - across) > CONTACT.scaleTolerance) {
+    throw new Error(`collider ${c.name}: a capsule scaled differently along its axis (${along} vs ${across}) needs stretchChecked`);
+  }
   if (c.kind === 'rod') {
     const r = object.geometry.parameters.radiusTop * across;
     return { kind: 'capsule', a: toWorld(object, new THREE.Vector3(0, -0.5, 0)), b: toWorld(object, new THREE.Vector3(0, 0.5, 0)), r };
@@ -178,25 +185,35 @@ const penetrations = (rootA, rootB) => pairsWithin(collidersOf(rootA).filter((c)
 // Body parts inside a hazard (a spinning rotor's disc): the injury events.
 const hazardContacts = (body, hazards) => pairsWithin(collidersOf(body).filter((c) => c.solid), collidersOf(hazards).filter((c) => !c.solid), 0);
 
-// First time in [0, duration] at which hazardContacts() is non-empty. `poseAt(t)` must put the world in its state at t.
-// Returns { t, a, b } (a = body part, b = hazard) or null. Scan with CONTACT.scanStep_s, then bisection on the crossing.
-// A contact shorter than one step could be missed; scripts/check-scenes.mjs bounds the motion per step to rule it out.
-function findFirstContact(poseAt, contactsAt, duration_s) {
-  const hitAt = (t) => { poseAt(t); return contactsAt(); };
-  const steps = Math.ceil(duration_s / CONTACT.scanStep_s);
-  for (let i = 0; i <= steps; i++) {
-    const t = Math.min(i * CONTACT.scanStep_s, duration_s);
-    if (hitAt(t).length) return i === 0 ? { t, ...hitAt(t)[0] } : refineContact(hitAt, (i - 1) * CONTACT.scanStep_s, t);
-  }
-  return null;
+// Smallest gap between any solid body part and any active hazard (Infinity when there is none).
+function hazardGap(body, hazards) {
+  const parts = collidersOf(body).filter((c) => c.solid), discs = collidersOf(hazards).filter((c) => !c.solid);
+  return parts.reduce((best, p) => discs.reduce((m, d) => Math.min(m, gapBetween(p, d)), best), Infinity);
 }
 
-function refineContact(hitAt, lo, hi) {
+// First time in [0, duration] at which a body part is inside a hazard. `poseAt(t)` puts the world in its state at t;
+// `gapNow()` measures hazardGap() for that state. Conservative advancement: when the gap is g and no collider point
+// moves faster than maxSpeed_mps, nothing can touch for g / (2 * maxSpeed) seconds, so the search jumps that far
+// (between minStep_s and maxStep_s) and bisects the first step that ends inside. scripts/check-scenes.mjs checks the
+// speed limit. Returns { t, a, b } (a = body part, b = hazard) or null.
+function findFirstContact(poseAt, gapNow, contactsNow, duration_s, maxSpeed_mps = CONTACT.maxSpeed_mps) {
+  const gapAt = (t) => { poseAt(t); return gapNow(); };
+  let previous = 0;
+  for (let t = 0, gap = gapAt(0); ; gap = gapAt(t)) {
+    if (gap < 0) return t === 0 ? { t, ...contactsNow()[0] } : refineContact((u) => gapAt(u) < 0, previous, t, contactsNow);
+    if (t >= duration_s) return null;
+    const step = Math.min(CONTACT.maxStep_s, Math.max(CONTACT.minStep_s, gap / (2 * maxSpeed_mps)));
+    [previous, t] = [t, Math.min(t + step, duration_s)];
+  }
+}
+
+function refineContact(insideAt, lo, hi, contactsNow) {
   for (let i = 0; i < CONTACT.refineIters; i++) {
     const mid = (lo + hi) / 2;
-    if (hitAt(mid).length) hi = mid; else lo = mid;
+    if (insideAt(mid)) hi = mid; else lo = mid;
   }
-  return { t: hi, ...hitAt(hi)[0] };
+  insideAt(hi);
+  return { t: hi, ...contactsNow()[0] };
 }
 
 // Nearest pair between body capsules and active hazard discs, measured surface to surface:
@@ -213,14 +230,20 @@ function nearestHazard(body, hazards) {
   return { part: best.p.name, hazard: best.d.name, gap: best.gap, from, to };
 }
 
-// Points that follow every collider under root (capsule ends, box centres, four points on each disc rim). The checker
-// compares them between search steps to prove that no body part can jump over a disc within one step.
+// Points that follow every active collider under root, keyed so the same point can be found in another pose:
+// capsule ends, box corners, disc centre and four rim points (a rim does not move when the rotor spins about its axis).
+// A rigid shape moves no faster than its fastest key point, so the checker can bound speeds from these.
 function trackedPoints(root) {
-  return collidersOf(root).flatMap((c) => {
-    if (c.kind === 'capsule') return [c.a, c.b];
-    if (c.kind === 'disc') return discRim(c);
-    return [c.centre];
-  });
+  const points = new Map();
+  collidersOf(root).forEach((c) => shapePoints(c).forEach((p, i) => points.set(`${c.object.uuid}:${i}`, p)));
+  return points;
+}
+
+function shapePoints(c) {
+  if (c.kind === 'capsule') return [c.a, c.b];
+  if (c.kind === 'disc') return discRim(c);
+  return [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) =>
+    new THREE.Vector3(x * c.halfSize.x, y * c.halfSize.y, z * c.halfSize.z).applyQuaternion(c.rotation).add(c.centre))));
 }
 
 function discRim(disc) {
@@ -229,12 +252,4 @@ function discRim(disc) {
   u.normalize();
   const v = new THREE.Vector3().crossVectors(disc.axis, u);
   return [disc.centre.clone(), ...[u, v, u.clone().negate(), v.clone().negate()].map((dir) => disc.centre.clone().addScaledVector(dir, disc.R))];
-}
-
-// The thinnest thing that could slip through a disc between two search steps: the slimmest body capsule's diameter
-// plus the disc's thickness. Motion per step must stay below this for findFirstContact() to be exact.
-function tunnellingLimit_m(body, hazards) {
-  const capsules = collidersOf(body).filter((c) => c.kind === 'capsule'), discs = collidersOf(hazards).filter((c) => !c.solid);
-  if (!capsules.length || !discs.length) return Infinity;
-  return 2 * Math.min(...capsules.map((c) => c.r)) + 2 * Math.min(...discs.map((d) => d.halfThickness));
 }

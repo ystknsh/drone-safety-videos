@@ -7,6 +7,7 @@
 //     hazards(world)        -> [bodyRoot, hazardRoot]  optional: the first body part inside a hazard (a rotor disc)
 //     checks(world, t)      -> ['problem', ...]        optional: scene-specific problems (an arm inside the torso)
 //     allowed(world, t)     -> [[nameA, nameB], ...]   optional: overlaps that are intended at t (a hand round a skid)
+//     maxSpeed_mps                                     optional: fastest any collider point moves (default CONTACT.maxSpeed_mps)
 //   };
 // Before frame 0 the first hazard contact is found by search and stored as world.firstContact = { t, a, b } (or
 // null), so update() can light the part that was hit from exactly that moment.
@@ -17,7 +18,7 @@ function findSceneContact(scene, world, root, duration_s) {
   if (!scene.hazards) return null;
   const [body, hazards] = scene.hazards(world);
   const poseAt = (t) => { scene.update(world, t); root.updateMatrixWorld(true); };
-  return findFirstContact(poseAt, () => hazardContacts(body, hazards), duration_s);
+  return findFirstContact(poseAt, () => hazardGap(body, hazards), () => hazardContacts(body, hazards), duration_s, scene.maxSpeed_mps);
 }
 
 function prepareWorld(scene, root, duration_s) {

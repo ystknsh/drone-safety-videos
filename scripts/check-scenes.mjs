@@ -2,9 +2,10 @@
 // Runs every preview scene in node (three.js r147, no WebGL) on every frame and fails when
 //   - solids sink into each other deeper than a touch (SCENE.solids: a hand through the landing gear), or
 //   - a scene's own checks report a problem (SCENE.checks: an arm inside the torso, a hand that lost its grip).
-//   - anything throws (non-finite geometry, an unsupported collider pair), or
-//   - a body part or a rotor disc moves so far within one contact-search step that it could pass through a disc
-//     unseen (the first contact would then be wrong).
+//   - anything throws (non-finite geometry anywhere in the scene, an unsupported collider pair or scale), or
+//   - in a scene with hazards, a collider point moves faster than the scene's speed limit (SCENE.maxSpeed_mps). The
+//     first-contact search relies on that limit; it is sampled here every SPEED_STEP_S, so motion that breaks it only
+//     between two samples (out and back within a millisecond) is not seen.
 // It also prints the first hazard contact (SCENE.hazards: which body part enters a rotor disc, and when).
 // Usage: node scripts/check-scenes.mjs   (exit 1 on any problem). build-preview.mjs runs it before writing.
 import { createRequire } from "node:module";
@@ -14,6 +15,7 @@ import { FPS, SCENES, beatScript } from "./preview-config.mjs";
 const require = createRequire(import.meta.url);
 const THREE = require("three");
 const MAX_REPORTED_PER_SCENE = 5;
+const SPEED_STEP_S = 1 / 960;
 
 // Just enough of a 2D canvas for the dummy's target texture; nothing is drawn in node.
 const canvasStub = () => ({ width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => ({ addColorStop() {} }) }) });
@@ -21,7 +23,7 @@ const documentStub = { createElement: () => canvasStub(), fonts: { ready: Promis
 
 function loadScene(beat) {
   const context = vm.createContext({ THREE, document: documentStub, console, Math, Number, Object, Array, Set, Map, Promise, Proxy });
-  vm.runInContext(`${beatScript(beat)}\nthis.__api = { SCENE, prepareWorld, penetrations, trackedPoints, tunnellingLimit_m, CONTACT };`, context, { filename: `${beat.id}.js` });
+  vm.runInContext(`${beatScript(beat)}\nthis.__api = { SCENE, prepareWorld, penetrations, collidersOf, trackedPoints, CONTACT };`, context, { filename: `${beat.id}.js` });
   return context.__api;
 }
 
@@ -44,28 +46,32 @@ const safely = (label, fn) => {
   }
 };
 
-const maxMove = (before, after) => before.reduce((m, p, i) => Math.max(m, p.distanceTo(after[i])), 0);
+// Fastest move between two poses, over points present in both (a collider switched on or off is not motion).
+const fastestMove = (before, after) => [...after].reduce((m, [key, p]) => (before.has(key) ? Math.max(m, p.distanceTo(before.get(key))) : m), 0);
 
-// Rigid parts move affinely, so the largest move of a shape is at its tracked extreme points; disc rims are sampled
-// at four points, hence the √2 margin for a tilt between them.
-function tunnellingProblems(api, world, root, seconds) {
+function speedProblems(api, world, root, seconds) {
   if (!api.SCENE.hazards) return [];
-  const [body, hazards] = api.SCENE.hazards(world), step = api.CONTACT.scanStep_s, problems = [];
-  const poseAt = (t) => { api.SCENE.update(world, t); root.updateMatrixWorld(true); return [api.trackedPoints(body), api.trackedPoints(hazards)]; };
-  let [prevBody, prevHazards] = poseAt(0);
-  for (let t = step; t <= seconds + 1e-9; t += step) {
-    const [bodyPts, hazardPts] = poseAt(t), limit = api.tunnellingLimit_m(body, hazards);
-    const moved = bodyPts.length === prevBody.length && hazardPts.length === prevHazards.length
-      ? maxMove(prevBody, bodyPts) + Math.SQRT2 * maxMove(prevHazards, hazardPts) : Infinity;
-    if (!(moved < limit)) problems.push(`t=${t.toFixed(3)}s moved ${(moved * 1000).toFixed(1)} mm in one search step (limit ${(limit * 1000).toFixed(1)} mm): a contact could be skipped`);
-    [prevBody, prevHazards] = [bodyPts, hazardPts];
+  const limit = api.SCENE.maxSpeed_mps ?? api.CONTACT.maxSpeed_mps, problems = [];
+  const poseAt = (t) => { api.SCENE.update(world, t); root.updateMatrixWorld(true); return api.trackedPoints(root); };
+  const steps = Math.ceil(seconds / SPEED_STEP_S);
+  let before = poseAt(0);
+  for (let i = 1; i <= steps; i++) {
+    const t = Math.min(i * SPEED_STEP_S, seconds), after = poseAt(t);
+    const speed = fastestMove(before, after) / (t - (i - 1) * SPEED_STEP_S);
+    if (!(speed <= limit)) problems.push(`t=${t.toFixed(4)}s a collider point moves at ${speed.toFixed(2)} m/s (limit ${limit} m/s): the first-contact search could miss a contact`);
+    before = after;
   }
   return problems;
 }
 
 function checkScene(beat) {
   const api = loadScene(beat), root = new THREE.Scene();
-  const world = api.prepareWorld(api.SCENE, root, beat.seconds);
+  let world;
+  try {
+    world = api.prepareWorld(api.SCENE, root, beat.seconds);
+  } catch (error) {
+    return { id: beat.id, problems: [`error while preparing the scene: ${error.message}`], firstContact: null };
+  }
   const frames = Math.floor(beat.seconds * FPS);
   const problems = [];
   for (let frame = 0; frame <= frames; frame++) {
@@ -73,11 +79,12 @@ function checkScene(beat) {
     const found = safely("error", () => {
       api.SCENE.update(world, t);
       root.updateMatrixWorld(true);
+      api.collidersOf(root); // throws on non-finite geometry anywhere, queried or not
       return frameProblems(api, world, t);
     });
     found.forEach((p) => problems.push(`t=${t.toFixed(2)}s ${p}`));
   }
-  safely("error", () => tunnellingProblems(api, world, root, beat.seconds)).forEach((p) => problems.push(p));
+  safely("error", () => speedProblems(api, world, root, beat.seconds)).forEach((p) => problems.push(p));
   return { id: beat.id, problems, firstContact: world.firstContact };
 }
 
