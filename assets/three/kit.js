@@ -93,6 +93,21 @@ function pinLabel(stage, id, v, { dx = 0, dy = 0, anchor = 'center' } = {}) {
   e.style.visibility = s.behind ? 'hidden' : 'visible';
 }
 
+// A label set off from a world point with an arrow pointing at it. Markup: <div id="<id>Arrow" class="arrow"></div>
+// before <div id="<id>" class="tag callout">…</div> (common.html styles .arrow). dx, dy: the label's centre from the point,
+// in pixels; the arrow runs from the label to `gap_px` short of the point. opacity fades both together.
+function pinCallout(stage, id, v, { dx = 0, dy = 0, gap_px = 6, opacity = 1 } = {}) {
+  const tag = el(id), arrow = el(`${id}Arrow`), s = toScreen(stage, v);
+  const lx = s.x + dx, ly = s.y + dy, len = Math.hypot(dx, dy);
+  Object.assign(tag.style, { left: `${lx}px`, top: `${ly}px`, transform: 'translate(-50%, -50%)' });
+  Object.assign(arrow.style, {
+    left: `${lx}px`, top: `${ly}px`, width: `${Math.max(len - gap_px, 0)}px`,
+    transform: `rotate(${Math.atan2(-dy, -dx)}rad)`,
+  });
+  const shown = s.behind ? 'hidden' : 'visible';
+  [tag, arrow].forEach((e) => { e.style.visibility = shown; e.style.opacity = opacity; });
+}
+
 // A thin solid rod between two points (WebGL lines are always 1 px, too faint at 720p).
 function rodBetween(mesh, a, b) {
   const d = new THREE.Vector3().subVectors(b, a), len = d.length();

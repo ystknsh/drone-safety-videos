@@ -8,7 +8,7 @@ three.js r147（CDN から読む、グローバルの `THREE`）で描く部品�
 
 | ファイル | 中身 | 主な使い方 |
 |---|---|---|
-| `kit.js` | 舞台（描画・光・影・霧・カメラ）、時刻の関数、色の役割、HTML の札を 3D の位置に貼る関数 | `makeStage('gl')`、`orbit(stage, 注視点, 距離, 方位°, 仰角°)`、`pinLabel(stage, 要素id, 位置)`、`seg` / `easeIO` / `lerp` |
+| `kit.js` | 舞台（描画・光・影・霧・カメラ）、時刻の関数、色の役割、HTML の札を 3D の位置に貼る関数、矢印付きの札 | `makeStage('gl')`、`orbit(stage, 注視点, 距離, 方位°, 仰角°)`、`pinLabel(stage, 要素id, 位置)`、`pinCallout(stage, 要素id, 位置, { dx, dy })`（札の手前に `<要素id>Arrow` の `.arrow` を置く）、`seg` / `easeIO` / `lerp` |
 | `ground.js` | 地面と格子、寸法線、地面の輪（危険範囲・立ち位置） | `makeGround()`、`makeDimension().set(a, b)`（`.length` で長さ）、`makeZone(半径, 色)` |
 | `drone.js` | 4 枚プロペラの汎用機（特定の製品に似せない）。対角 0.9 m | `makeDrone({ guards })`、`setSpin(回転数, 速さ0..1)`、`setGuards(on)`、`setBroken(i, on)` と `.fragment`（折れた先。`bladeMatrix(i)` を与えると折れる前の位置に重なる）、`skidPoint(側, 0..1)` / `armPoint(i, 0..1)`（掴む位置。機体の座標）、`toWorld(点)`、`.battery`、`.landedHeight_m` |
 | `dummy.js` | 衝突試験用のダミー人形（身長約 1.9 m、+z を向く） | `makeDummy()`、`pose({ 関節: [x, y, z]° })`、`blendPose(a, b, k)`、`reach('R', 目標の位置)`（腕の IK。`pose` の後に呼ぶ。肩・肘を上書きし、手首はまっすぐにする）、`hit(部位, 0..1)`、`worldOf(部位)`、`selfContacts(dummy)` |
