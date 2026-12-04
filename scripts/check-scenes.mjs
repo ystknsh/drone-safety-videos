@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs every preview scene in node (three.js r147, no WebGL) on every frame and fails when
+// Runs every 3D scene (the preview's and each video's) in node (three.js r147, no WebGL) on every frame and fails when
 //   - solids sink into each other deeper than a touch (SCENE.solids: a hand through the landing gear), or
 //   - a scene's own checks report a problem (SCENE.checks: an arm inside the torso, a hand that lost its grip).
 //   - anything throws (non-finite geometry anywhere in the scene, an unsupported collider pair or scale), or
@@ -7,10 +7,12 @@
 //     first-contact search relies on that limit; it is sampled here every SPEED_STEP_S, so motion that breaks it only
 //     between two samples (out and back within a millisecond) is not seen.
 // It also prints the first hazard contact (SCENE.hazards: which body part enters a rotor disc, and when).
-// Usage: node scripts/check-scenes.mjs   (exit 1 on any problem). build-preview.mjs runs it before writing.
+// Usage: node scripts/check-scenes.mjs   (exit 1 on any problem). build-preview.mjs / build-video.mjs run it on their
+// own scenes before writing.
 import { createRequire } from "node:module";
 import vm from "node:vm";
 import { FPS, SCENES, beatScript } from "./preview-config.mjs";
+import { allVideoThreeBeats } from "./video-config.mjs";
 
 const require = createRequire(import.meta.url);
 const THREE = require("three");
@@ -67,7 +69,7 @@ function checkScene(beat) {
   try {
     world = api.prepareWorld(api.SCENE, root, beat.seconds);
   } catch (error) {
-    return { id: beat.id, problems: [`error while preparing the scene: ${error.message}`], firstContact: null };
+    return { id: beat.name ?? beat.id, problems: [`error while preparing the scene: ${error.message}`], firstContact: null };
   }
   const frames = Math.floor(beat.seconds * FPS);
   const problems = [];
@@ -82,11 +84,12 @@ function checkScene(beat) {
     found.forEach((p) => problems.push(`t=${t.toFixed(2)}s ${p}`));
   }
   safely("error", () => speedProblems(api, world, root, beat.seconds)).forEach((p) => problems.push(p));
-  return { id: beat.id, problems, firstContact: world.firstContact };
+  return { id: beat.name ?? beat.id, problems, firstContact: world.firstContact };
 }
 
-export function checkScenes() {
-  const results = SCENES.map(checkScene);
+// beats: [{ id, seconds, dir?, prelude?, name? }] — the preview's scenes by default.
+export function checkScenes(beats = SCENES) {
+  const results = beats.map(checkScene);
   results.forEach(({ id, problems, firstContact }) => {
     const contact = firstContact ? ` first contact: ${firstContact.a} -> ${firstContact.b} at t=${firstContact.t.toFixed(3)}s` : "";
     console.log(`${problems.length ? "FAIL" : "ok  "} ${id}${contact}`);
@@ -96,4 +99,4 @@ export function checkScenes() {
   return results.every((r) => !r.problems.length);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(checkScenes() ? 0 : 1);
+if (import.meta.url === `file://${process.argv[1]}`) process.exit(checkScenes([...SCENES, ...(await allVideoThreeBeats())]) ? 0 : 1);

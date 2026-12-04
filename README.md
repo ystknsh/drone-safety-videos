@@ -14,9 +14,20 @@
 
 必要なもの: Node 24、yarn、ffmpeg（mulmocast は `npx mulmocast@latest` で使う）。初回に `yarn install`（場面の検査が node で three.js を読む）。読み上げを作るときは `.env` に `GEMINI_API_KEY`。
 
-- `assets/` … 動画をまたいで使う 3D の部品（機体・ダミー人形・地面と計測の表示）。使い方と、見た目を確かめる動画の書き出し方は `assets/README.md`。フォルダの中で完結させ、あとで切り出せる形にしてある
+- `assets/` … 動画をまたいで使う 3D の部品（機体・ダミー人形・車・地面と計測の表示）。使い方と、見た目を確かめる動画の書き出し方は `assets/README.md`。フォルダの中で完結させ、あとで切り出せる形にしてある
 - `scripts/` … 台本（MulmoScript）を書き出すスクリプトと、場面の検査（めり込み・接触）
-- `videos/<動画名>/` … 動画ごとの台本と出典のメモ（まだ無い）
+- `videos/<動画名>/` … 動画ごとの設定（`video.mjs`: 場面・ナレーション・長さ）、場面（`scenes/`）、書き出した台本（`<動画名>.json`）、出典のメモ（`README.md`）
+
+## 動画の作り方
+
+```sh
+node scripts/build-video.mjs 01-hand-grab                          # 場面を検査してから台本を書き出す
+npx mulmocast@latest movie videos/01-hand-grab/01-hand-grab.json -o output/01-hand-grab
+```
+
+- 3D の場面は `scenes/<場面>.js`（`SCENE` を定義する。書き方は `assets/README.md`）、図や文字だけの場面は HTML で `render()` を定義する。`video.mjs` の `kind` が `three` / `html` を分ける
+- 場面の長さは、ナレーションの音声を作ってから実測で決める。音声は mulmocast が `output/` に作る。動きの時刻は、文の切れ目（音声の無音区間）に合わせて秒で書く
+- 確かめるだけなら `--silent`（読み上げなし）や `--only 場面,場面`（一部だけ）を付ける。台本は `output/01-hand-grab-draft.json` に書かれ、動画の台本は変わらない
 - `output/` … 生成物。Git には入れない
 
 ## 入れないもの
