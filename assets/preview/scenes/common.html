@@ -8,8 +8,11 @@ html,body{margin:0;background:#000}
 .title .name{font-size:34px;font-weight:700;line-height:1.25}
 .title .sub{font-size:18px;color:#4a5158;margin-top:4px}
 .tag{position:absolute;font-size:17px;font-weight:700;background:rgba(255,255,255,.86);padding:4px 10px;border-radius:4px;white-space:nowrap}
+.tag.callout{font-size:20px}
 .tag.danger{color:#fff;background:#e0322b}
 .tag.safe{color:#fff;background:#1f9d55}
+.arrow{position:absolute;height:3px;background:#24282d;transform-origin:0 50%;opacity:0}
+.arrow::after{content:'';position:absolute;right:-2px;top:50%;transform:translateY(-50%);border-left:12px solid #24282d;border-top:7px solid transparent;border-bottom:7px solid transparent}
 .tc{position:absolute;right:40px;top:32px;font-family:'JetBrains Mono',monospace;font-size:26px;background:#24282d;color:#fff;padding:4px 12px;border-radius:4px}
 </style>
 <span style="position:absolute;opacity:0;font-family:'Noto Sans JP';font-weight:700">あ</span><span style="position:absolute;opacity:0;font-family:'JetBrains Mono'">0</span>

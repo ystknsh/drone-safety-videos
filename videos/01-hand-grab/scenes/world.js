@@ -93,6 +93,20 @@ function gripOverlaps({ dummy, drone }) {
 const stageSolids = ({ dummy, drone, car }) => [[dummy.group, drone.group], [dummy.group, car.group], [drone.group, car.group]];
 const stageHazards = ({ dummy, drone }) => [dummy.group, drone.group];
 
+// Points on the drone that the narration names, for arrows (pinCallout). The landing gear arrow points at the middle
+// of the far-side leg nearest the camera (the near skid is under the hands); the battery arrow at the battery's top.
+const DRONE_PARTS = {
+  gear: (drone) => {
+    const x = DRONE.gear_track / 2, y0 = -DRONE.body[1] / 2, z = DRONE.skid_len * 0.275;
+    return drone.toWorld(new THREE.Vector3(x * 0.75, y0 - DRONE.gear_h / 2, z));
+  },
+  battery: (drone) => drone.battery.localToWorld(new THREE.Vector3(0, DRONE.battery[1] / 2, 0)),
+};
+
+// Fades a callout in over CALLOUT_FADE_S from `from`, and out so that it is gone by `to` (scene seconds).
+const CALLOUT_FADE_S = 0.4;
+const calloutOpacity = (t, from, to) => Math.min(clamp01((t - from) / CALLOUT_FADE_S), clamp01((to - t) / CALLOUT_FADE_S));
+
 // A dimension line from one body part to the nearest spinning disc, with its label (id) above the middle,
 // shifted sideways by dx pixels (to keep two labels apart).
 function showPartGap(stage, world, dim, labelId, part, text, dx = 0) {
