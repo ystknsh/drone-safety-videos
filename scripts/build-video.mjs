@@ -42,9 +42,11 @@ function beatOf(video, beat, silent) {
   };
 }
 
+const USAGE = "usage: node scripts/build-video.mjs <id> [--silent] [--only beat,beat]";
 const [id, ...flags] = process.argv.slice(2);
-if (!id) {
-  console.error("usage: node scripts/build-video.mjs <id> [--silent] [--only beat,beat]");
+const unknownFlag = flags.find((f, i) => f !== "--silent" && f !== "--only" && flags[i - 1] !== "--only");
+if (!id || id.startsWith("--") || unknownFlag) {
+  console.error(unknownFlag ? `unknown argument "${unknownFlag}"\n${USAGE}` : USAGE);
   process.exit(2);
 }
 const silent = flags.includes("--silent");
