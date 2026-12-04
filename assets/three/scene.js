@@ -18,7 +18,7 @@ function findSceneContact(scene, world, root, duration_s) {
   if (!scene.hazards) return null;
   const [body, hazards] = scene.hazards(world);
   const poseAt = (t) => { scene.update(world, t); root.updateMatrixWorld(true); };
-  return findFirstContact(poseAt, () => hazardGap(body, hazards), () => hazardContacts(body, hazards), duration_s, scene.maxSpeed_mps);
+  return findFirstContact(poseAt, () => hazardGap(body, hazards), () => hazardContacts(body, hazards), duration_s, speedLimitOf(scene));
 }
 
 function prepareWorld(scene, root, duration_s) {

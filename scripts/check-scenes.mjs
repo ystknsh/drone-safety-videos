@@ -23,7 +23,7 @@ const documentStub = { createElement: () => canvasStub(), fonts: { ready: Promis
 
 function loadScene(beat) {
   const context = vm.createContext({ THREE, document: documentStub, console, Math, Number, Object, Array, Set, Map, Promise, Proxy });
-  vm.runInContext(`${beatScript(beat)}\nthis.__api = { SCENE, prepareWorld, penetrations, collidersOf, trackedPoints, CONTACT };`, context, { filename: `${beat.id}.js` });
+  vm.runInContext(`${beatScript(beat)}\nthis.__api = { SCENE, prepareWorld, penetrations, collidersOf, colliderPoses, fastestMove, speedLimitOf };`, context, { filename: `${beat.id}.js` });
   return context.__api;
 }
 
@@ -46,18 +46,15 @@ const safely = (label, fn) => {
   }
 };
 
-// Fastest move between two poses, over points present in both (a collider switched on or off is not motion).
-const fastestMove = (before, after) => [...after].reduce((m, [key, p]) => (before.has(key) ? Math.max(m, p.distanceTo(before.get(key))) : m), 0);
-
 function speedProblems(api, world, root, seconds) {
   if (!api.SCENE.hazards) return [];
-  const limit = api.SCENE.maxSpeed_mps ?? api.CONTACT.maxSpeed_mps, problems = [];
-  const poseAt = (t) => { api.SCENE.update(world, t); root.updateMatrixWorld(true); return api.trackedPoints(root); };
+  const limit = api.speedLimitOf(api.SCENE), problems = [];
+  const poseAt = (t) => { api.SCENE.update(world, t); root.updateMatrixWorld(true); return api.colliderPoses(root); };
   const steps = Math.ceil(seconds / SPEED_STEP_S);
   let before = poseAt(0);
   for (let i = 1; i <= steps; i++) {
     const t = Math.min(i * SPEED_STEP_S, seconds), after = poseAt(t);
-    const speed = fastestMove(before, after) / (t - (i - 1) * SPEED_STEP_S);
+    const speed = api.fastestMove(before, after) / (t - (i - 1) * SPEED_STEP_S);
     if (!(speed <= limit)) problems.push(`t=${t.toFixed(4)}s a collider point moves at ${speed.toFixed(2)} m/s (limit ${limit} m/s): the first-contact search could miss a contact`);
     before = after;
   }

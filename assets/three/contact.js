@@ -196,13 +196,15 @@ function hazardGap(body, hazards) {
 // moves faster than maxSpeed_mps, nothing can touch for g / (2 * maxSpeed) seconds, so the search jumps that far
 // (between minStep_s and maxStep_s) and bisects the first step that ends inside. scripts/check-scenes.mjs checks the
 // speed limit. Returns { t, a, b } (a = body part, b = hazard) or null.
-function findFirstContact(poseAt, gapNow, contactsNow, duration_s, maxSpeed_mps = CONTACT.maxSpeed_mps) {
+function findFirstContact(poseAt, gapNow, contactsNow, duration_s, maxSpeed_mps) {
+  if (!(Number.isFinite(maxSpeed_mps) && maxSpeed_mps > 0)) throw new Error(`speed limit must be positive and finite (got ${maxSpeed_mps})`);
   const gapAt = (t) => { poseAt(t); return gapNow(); };
   let previous = 0;
   for (let t = 0, gap = gapAt(0); ; gap = gapAt(t)) {
     if (gap < 0) return t === 0 ? { t, ...contactsNow()[0] } : refineContact((u) => gapAt(u) < 0, previous, t, contactsNow);
     if (t >= duration_s) return null;
     const step = Math.min(CONTACT.maxStep_s, Math.max(CONTACT.minStep_s, gap / (2 * maxSpeed_mps)));
+    if (!(step > 0)) throw new Error(`contact search cannot advance (gap ${gap}, speed limit ${maxSpeed_mps})`);
     [previous, t] = [t, Math.min(t + step, duration_s)];
   }
 }
@@ -230,26 +232,32 @@ function nearestHazard(body, hazards) {
   return { part: best.p.name, hazard: best.d.name, gap: best.gap, from, to };
 }
 
-// Points that follow every active collider under root, keyed so the same point can be found in another pose:
-// capsule ends, box corners, disc centre and four rim points (a rim does not move when the rotor spins about its axis).
-// A rigid shape moves no faster than its fastest key point, so the checker can bound speeds from these.
-function trackedPoints(root) {
-  const points = new Map();
-  collidersOf(root).forEach((c) => shapePoints(c).forEach((p, i) => points.set(`${c.object.uuid}:${i}`, p)));
-  return points;
+// Every active collider under root in world space, keyed so the same collider can be found in another pose.
+const colliderPoses = (root) => new Map(collidersOf(root).map((c) => [c.object.uuid, c]));
+
+const boxCorners = (c) => [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) =>
+  new THREE.Vector3(x * c.halfSize.x, y * c.halfSize.y, z * c.halfSize.z).applyQuaternion(c.rotation).add(c.centre))));
+
+// An upper bound on how far any point of a shape moved between two poses of the same collider.
+// Capsule / box: every point is a fixed blend of the segment ends / corners, so it moves no farther than the farthest
+// of them (plus any change of radius). Disc: spinning about its own axis does not move it; tilting the axis by a chord
+// |Δaxis| moves a rim or face point at most (R + halfThickness) · |Δaxis|, whatever way the tilt goes.
+function shapeMove(before, after) {
+  if (after.kind === 'capsule') return Math.max(after.a.distanceTo(before.a), after.b.distanceTo(before.b)) + Math.abs(after.r - before.r);
+  if (after.kind === 'box') {
+    const old = boxCorners(before);
+    return boxCorners(after).reduce((m, p, i) => Math.max(m, p.distanceTo(old[i])), 0);
+  }
+  return after.centre.distanceTo(before.centre) + (after.R + after.halfThickness) * after.axis.distanceTo(before.axis)
+    + Math.abs(after.R - before.R) + Math.abs(after.halfThickness - before.halfThickness);
 }
 
-function shapePoints(c) {
-  if (c.kind === 'capsule') return [c.a, c.b];
-  if (c.kind === 'disc') return discRim(c);
-  return [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) =>
-    new THREE.Vector3(x * c.halfSize.x, y * c.halfSize.y, z * c.halfSize.z).applyQuaternion(c.rotation).add(c.centre))));
-}
+// Fastest move between two poses, over colliders active in both (switching one on or off is not motion).
+const fastestMove = (before, after) => [...after].reduce((m, [key, c]) => (before.has(key) ? Math.max(m, shapeMove(before.get(key), c)) : m), 0);
 
-function discRim(disc) {
-  const u = new THREE.Vector3(1, 0, 0).cross(disc.axis);
-  if (u.lengthSq() < 1e-6) u.set(0, 0, 1).cross(disc.axis);
-  u.normalize();
-  const v = new THREE.Vector3().crossVectors(disc.axis, u);
-  return [disc.centre.clone(), ...[u, v, u.clone().negate(), v.clone().negate()].map((dir) => disc.centre.clone().addScaledVector(dir, disc.R))];
+// The scene's speed limit, checked: the contact search divides by it, so it must be a positive, finite number.
+function speedLimitOf(scene) {
+  const limit = scene.maxSpeed_mps === undefined ? CONTACT.maxSpeed_mps : scene.maxSpeed_mps;
+  if (!(typeof limit === 'number' && Number.isFinite(limit) && limit > 0)) throw new Error(`SCENE.maxSpeed_mps must be a positive finite number (got ${limit})`);
+  return limit;
 }
