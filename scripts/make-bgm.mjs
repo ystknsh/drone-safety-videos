@@ -26,13 +26,22 @@ if (!process.env.ELEVENLABS_API_KEY) {
   process.exit(2);
 }
 
-const response = await fetch(API, {
-  method: "POST",
-  headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY, "content-type": "application/json" },
-  body: JSON.stringify({ prompt: video.bgm.prompt, music_length_ms: Math.round(video.bgm.seconds * 1000), model_id: "music_v1", force_instrumental: true }),
-});
+// Messages from the request (a bad header value, an error body) may contain the key: never print it.
+const key = process.env.ELEVENLABS_API_KEY;
+const redact = (text) => String(text).split(key).join("<ELEVENLABS_API_KEY>");
+let response;
+try {
+  response = await fetch(API, {
+    method: "POST",
+    headers: { "xi-api-key": key, "content-type": "application/json" },
+    body: JSON.stringify({ prompt: video.bgm.prompt, music_length_ms: Math.round(video.bgm.seconds * 1000), model_id: "music_v1", force_instrumental: true }),
+  });
+} catch (error) {
+  console.error(`ElevenLabs music: request failed: ${redact(error.message)}`);
+  process.exit(1);
+}
 if (!response.ok) {
-  console.error(`ElevenLabs music: HTTP ${response.status} ${(await response.text()).slice(0, 500)}`);
+  console.error(`ElevenLabs music: HTTP ${response.status} ${redact(await response.text()).slice(0, 500)}`);
   process.exit(1);
 }
 const out = bgmPath(id);
