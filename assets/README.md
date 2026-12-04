@@ -1,0 +1,38 @@
+# assets — 動画をまたいで使う 3D の部品
+
+three.js r147（CDN から読む、グローバルの `THREE`）で描く部品。単位はメートル、+y が上。どの場面も、時刻 `t = frame / fps` だけから描く（`Date.now()`・`Math.random()`・前のコマを引き継ぐ物理は使わない。乱数は `rnd(n)`）。
+
+このフォルダの中だけで完結させてある。別の repo で使いたくなったら、フォルダごと切り出せる。
+
+## 部品（`three/`）
+
+| ファイル | 中身 | 主な使い方 |
+|---|---|---|
+| `kit.js` | 舞台（描画・光・影・霧・カメラ）、時刻の関数、色の役割、HTML の札を 3D の位置に貼る関数 | `makeStage('gl')`、`orbit(stage, 注視点, 距離, 方位°, 仰角°)`、`pinLabel(stage, 要素id, 位置)`、`seg` / `easeIO` / `lerp` |
+| `ground.js` | 地面と格子、寸法線、地面の輪（危険範囲・立ち位置） | `makeGround()`、`makeDimension().set(a, b)`（`.length` で長さ）、`makeZone(半径, 色)` |
+| `drone.js` | 4 枚プロペラの汎用機（特定の製品に似せない）。対角 0.9 m | `makeDrone({ guards })`、`setSpin(回転数, 速さ0..1)`、`setGuards(on)`、`setBroken(i, on)` と `.fragment`（折れた先）、`.battery`、`.landedHeight_m` |
+| `dummy.js` | 衝突試験用のダミー人形（身長約 1.9 m、+z を向く） | `makeDummy()`、`pose({ 関節: [x, y, z]° })`、`blendPose(a, b, k)`、`hit(部位, 0..1)`、`worldOf(部位)` |
+
+- **色の役割は全動画で固定**（`COLORS`）: 赤 `danger` = 危険・当たった所、緑 `safe` = 正しい手順、灰 = それ以外
+- **プロペラの回転**: `setSpin` には回転の累計（`spinTurns(t, { from, to, t0, t1 })`）を渡す。速さが変わる場面でも角度が飛ばない。羽根は目で追える速さ（ストロボで止まって見える感じ）で回し、回転面は薄い円で見せる
+- **けがの見せ方**: 傷は描かず、`hit('handR', k)` で部位を赤く光らせ、何が起きたかは事故報告の文言で示す
+- **関節の名前**: `spine` `neck` `shoulderL/R` `elbowL/R` `wristL/R` `hipL/R` `kneeL/R`。L は人形の左（+x 側）
+- **部位の名前**（`hit` / `worldOf`）: `head` `torso` `pelvis` `upperArmL/R` `forearmL/R` `handL/R` `thighL/R` `shinL/R`
+- **まだ無いもの**: バッテリーの膨張・煙・発火（落下後の発火の動画を作るときに足す）
+
+## 見た目を確かめる（`preview/`）
+
+ナレーションの無い 4 場面（機体・機体の状態・ダミー人形・組み合わせ）を書き出す。読み上げを生成しないので API の費用はかからない。
+
+```sh
+node scripts/build-preview.mjs
+npx mulmocast@latest movie assets/preview/preview.json -o output/preview
+```
+
+場面は `preview/scenes/<id>.js`。1 行目の `// html: ...` が canvas の上に重ねる HTML、`common.html` が全場面の共通の書体と CSS。
+
+## three.js を書き出すときの注意（mulmocast で確かめたもの）
+
+- 描画は `preserveDrawingBuffer: true`、`alpha: false` の canvas に直接描く（`makeStage` がそうしてある）
+- 素材のファイルを読むときは、HTML の `src` 属性に書く。JavaScript の文字列の相対パスは解決されない
+- 詳しい落とし穴の一覧は mulmo-presentations の `samples/opus55-motion/README.md`（6 節・10 節）
