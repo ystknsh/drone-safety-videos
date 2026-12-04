@@ -14,6 +14,7 @@ const DRONE = {
   gear_h: 0.17, gear_track: 0.22, skid_len: 0.36, gear_r: 0.009,
   gimbal: [0.06, 0.06, 0.07],
   broken_keep: 0.42,        // share of a broken blade that stays on the hub
+  break_jag_m: 0.008,       // depth of the ragged break edge
   visibleSpin_rps: 1.4,     // blades are drawn turning slowly (stroboscopic look) so the eye can follow them
   blurOpacity: 0.32,
 };
@@ -30,29 +31,40 @@ const droneMaterials = () => ({
   nav: new THREE.MeshBasicMaterial({ color: DRONE_COLORS.navFront }),
 });
 
-const shadowed = (mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
 const motorOffset = () => DRONE.diagonal_m / 2 / Math.SQRT2;
 
-// Blade outline, root at the hub, tip along +x, tapered; lies flat (in the x-z plane).
-function bladeGeometry(length) {
+const bladeHalfWidth = (x) => lerp(DRONE.blade_root_w, DRONE.blade_tip_w, x / DRONE.blade_len_m) / 2;
+const breakAt_m = () => DRONE.blade_len_m * DRONE.broken_keep;
+
+// The ragged edge of a break at x, walked from the -y side to the +y side (reverse = the other piece's edge).
+const breakEdge = (x) => {
+  const w = bladeHalfWidth(x), j = DRONE.break_jag_m;
+  return [[x, -w], [x + j, -w / 3], [x - j, w / 3], [x, w]];
+};
+
+// The part of the blade between x0 and x1 (metres from the hub, tip along +x, lying in the x-z plane).
+// A cut end gets the ragged break edge, so the stump (0..cut) and the fragment (cut..tip) fit together exactly.
+function bladeGeometry(x0 = 0, x1 = DRONE.blade_len_m) {
   const D = DRONE, s = new THREE.Shape();
-  s.moveTo(0, -D.blade_root_w / 2);
-  s.lineTo(length, -D.blade_tip_w / 2);
-  s.quadraticCurveTo(length + D.blade_tip_w, 0, length, D.blade_tip_w / 2);
-  s.lineTo(0, D.blade_root_w / 2);
+  s.moveTo(x0, -bladeHalfWidth(x0));
+  if (x1 < D.blade_len_m) breakEdge(x1).forEach(([x, y]) => s.lineTo(x, y));
+  else { s.lineTo(x1, -bladeHalfWidth(x1)); s.quadraticCurveTo(x1 + D.blade_tip_w, 0, x1, bladeHalfWidth(x1)); }
+  if (x0 > 0) breakEdge(x0).reverse().forEach(([x, y]) => s.lineTo(x, y));
+  else s.lineTo(x0, bladeHalfWidth(x0));
   s.closePath();
   const g = new THREE.ExtrudeGeometry(s, { depth: D.blade_t, bevelEnabled: false });
   g.rotateX(Math.PI / 2);
   return g;
 }
 
-function makeBlade(mat, side, length = DRONE.blade_len_m) {
+function makeBlade(mat, side) {
   const pivot = new THREE.Group();
   pivot.rotation.y = side === 0 ? 0 : Math.PI;
-  const blade = shadowed(new THREE.Mesh(bladeGeometry(length), mat));
-  blade.rotation.x = DRONE.blade_pitch_deg * DEG;
-  pivot.add(blade);
-  return { pivot, blade };
+  const blade = shadowed(new THREE.Mesh(bladeGeometry(), mat));
+  const stump = shadowed(new THREE.Mesh(bladeGeometry(0, breakAt_m()), mat));
+  [blade, stump].forEach((m) => { m.rotation.x = DRONE.blade_pitch_deg * DEG; pivot.add(m); });
+  stump.visible = false;
+  return { pivot, blade, stump };
 }
 
 function makeGuard(mat) {
@@ -114,7 +126,7 @@ function addLandingGear(group, mat) {
     rodBetween(skid, new THREE.Vector3(x, y1, -D.skid_len / 2), new THREE.Vector3(x, y1, D.skid_len / 2));
     group.add(skid);
   });
-  return -y1; // height of the body centre above the ground when landed
+  return -y1 + D.gear_r; // height of the body centre above the ground when landed (skid bottom on the floor)
 }
 
 function addNavLights(group, mat, rotors) {
@@ -125,10 +137,10 @@ function addNavLights(group, mat, rotors) {
   });
 }
 
+// The piece that breaks off. Its geometry keeps the blade's own coordinates (it starts at x = cut), so giving it the
+// blade's world transform (drone.bladeMatrix(i)) puts it exactly where it was before the break.
 function makeFragment(mat) {
-  const keep = DRONE.blade_len_m * DRONE.broken_keep;
-  const g = bladeGeometry(DRONE.blade_len_m - keep);
-  return shadowed(new THREE.Mesh(g, mat));
+  return shadowed(new THREE.Mesh(bladeGeometry(breakAt_m(), DRONE.blade_len_m), mat));
 }
 
 function makeDrone({ guards = false } = {}) {
@@ -142,6 +154,7 @@ function makeDrone({ guards = false } = {}) {
   drone.setGuards = (on) => rotors.forEach((r) => { r.guard.visible = on; });
   drone.setSpin = (turns, spin) => spinRotors(rotors, turns, spin);
   drone.setBroken = (index, broken) => breakBlade(rotors[index], broken);
+  drone.bladeMatrix = (index) => bladeWorldMatrix(rotors[index].blades[0].blade);
   drone.setGuards(guards);
   return drone;
 }
@@ -164,8 +177,17 @@ function spinTurns(t, { from = 1, to = 1, t0 = 0, t1 = 0 } = {}) {
   const rampTurns = ramp * (from + (from + (to - from) * k)) / 2;
   return rps * (from * before + rampTurns + to * after);
 }
-const spinLevel = (t, { from = 1, to = 1, t0 = 0, t1 = 0 } = {}) => lerp(from, to, t1 > t0 ? seg(t, t0, t1) : 1);
+const spinLevel = (t, { from = 1, to = 1, t0 = 0, t1 = 0 } = {}) => {
+  if (t1 > t0) return lerp(from, to, seg(t, t0, t1));
+  return t < t0 ? from : to;
+};
+
+function bladeWorldMatrix(blade) {
+  blade.updateWorldMatrix(true, false);
+  return blade.matrixWorld.clone();
+}
 
 function breakBlade(rotor, broken) {
-  rotor.blades[0].blade.scale.x = broken ? DRONE.broken_keep : 1;
+  rotor.blades[0].blade.visible = !broken;
+  rotor.blades[0].stump.visible = broken;
 }

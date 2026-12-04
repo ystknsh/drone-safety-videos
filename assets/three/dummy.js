@@ -1,4 +1,4 @@
-// A crash-test style dummy (adult, about 1.8 m). Needs kit.js. Origin = between the feet on the ground; faces +z.
+// A crash-test style dummy (adult, about 1.9 m to the top of the head). Needs kit.js. Origin = between the feet on the ground; faces +z.
 // Joints are Groups you rotate through pose({ joint: [x, y, z] degrees }). hit(part, k) turns a body part red
 // (k = 0..1) — this is how the videos show an injury, instead of drawing wounds.
 

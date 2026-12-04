@@ -10,11 +10,11 @@ three.js r147（CDN から読む、グローバルの `THREE`）で描く部品�
 |---|---|---|
 | `kit.js` | 舞台（描画・光・影・霧・カメラ）、時刻の関数、色の役割、HTML の札を 3D の位置に貼る関数 | `makeStage('gl')`、`orbit(stage, 注視点, 距離, 方位°, 仰角°)`、`pinLabel(stage, 要素id, 位置)`、`seg` / `easeIO` / `lerp` |
 | `ground.js` | 地面と格子、寸法線、地面の輪（危険範囲・立ち位置） | `makeGround()`、`makeDimension().set(a, b)`（`.length` で長さ）、`makeZone(半径, 色)` |
-| `drone.js` | 4 枚プロペラの汎用機（特定の製品に似せない）。対角 0.9 m | `makeDrone({ guards })`、`setSpin(回転数, 速さ0..1)`、`setGuards(on)`、`setBroken(i, on)` と `.fragment`（折れた先）、`.battery`、`.landedHeight_m` |
+| `drone.js` | 4 枚プロペラの汎用機（特定の製品に似せない）。対角 0.9 m | `makeDrone({ guards })`、`setSpin(回転数, 速さ0..1)`、`setGuards(on)`、`setBroken(i, on)` と `.fragment`（折れた先。`bladeMatrix(i)` を与えると折れる前の位置に重なる）、`.battery`、`.landedHeight_m` |
 | `dummy.js` | 衝突試験用のダミー人形（身長約 1.9 m、+z を向く） | `makeDummy()`、`pose({ 関節: [x, y, z]° })`、`blendPose(a, b, k)`、`hit(部位, 0..1)`、`worldOf(部位)` |
 
 - **色の役割は全動画で固定**（`COLORS`）: 赤 `danger` = 危険・当たった所、緑 `safe` = 正しい手順、灰 = それ以外
-- **プロペラの回転**: `setSpin` には回転の累計（`spinTurns(t, { from, to, t0, t1 })`）を渡す。速さが変わる場面でも角度が飛ばない。羽根は目で追える速さ（ストロボで止まって見える感じ）で回し、回転面は薄い円で見せる
+- **プロペラの回転**: `setSpin` には回転の累計（`spinTurns(t, { from, to, t0, t1 })`）と速さ（`spinLevel(t, 同じ指定)`）を渡す。速さが変わる場面でも角度が飛ばない。羽根は目で追える速さ（ストロボで止まって見える感じ）で回し、回転面は薄い円で見せる
 - **けがの見せ方**: 傷は描かず、`hit('handR', k)` で部位を赤く光らせ、何が起きたかは事故報告の文言で示す
 - **関節の名前**: `spine` `neck` `shoulderL/R` `elbowL/R` `wristL/R` `hipL/R` `kneeL/R`。L は人形の左（+x 側）
 - **部位の名前**（`hit` / `worldOf`）: `head` `torso` `pelvis` `upperArmL/R` `forearmL/R` `handL/R` `thighL/R` `shinL/R`

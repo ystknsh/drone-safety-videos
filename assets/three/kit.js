@@ -74,6 +74,7 @@ function orbit(stage, target, radius, azDeg, elDeg) {
   const az = azDeg * DEG, e = elDeg * DEG;
   stage.cam.position.set(target.x + radius * Math.cos(e) * Math.sin(az), target.y + radius * Math.sin(e), target.z + radius * Math.cos(e) * Math.cos(az));
   stage.cam.lookAt(target);
+  stage.cam.updateMatrixWorld(); // so labels projected before the next render use this frame's camera
 }
 
 // World position -> pixel position on the stage (for HTML labels on top of the canvas).
@@ -99,6 +100,8 @@ function rodBetween(mesh, a, b) {
   mesh.scale.set(1, Math.max(len, 1e-4), 1);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
 }
+const shadowed = (mesh) => { mesh.castShadow = true; mesh.receiveShadow = true; return mesh; };
+
 function makeRod(radius, material) {
   return new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 8), material);
 }
