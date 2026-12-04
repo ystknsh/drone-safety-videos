@@ -1,0 +1,12 @@
+# secrets
+.env
+.env.*
+
+# generated (mp4, TTS audio, rendered frames)
+output/
+
+# local scratch
+scratch/
+
+node_modules/
+.DS_Store
