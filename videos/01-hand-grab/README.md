@@ -13,9 +13,11 @@
 | 着陸脚をつかみ、車から離そうとした。機体は位置を保った | Analysis: grabbed onto the landing gear and attempted to physically move the drone away from the vehicles. The drone resisted the physical displacement |
 | 参加者に送信機を渡し、モーターを止めてもらおうとした | History of Flight: handed him the remote controller … he attempted several times to shut down the motors |
 | バッテリーを外そうと手を伸ばしたとき、プロペラが右手に何度も当たった。腱と神経の損傷、重傷 | History of Flight: attempted to remove the drone batteries when a propeller blade struck his right hand several times, which resulted in tendon and nerve damage. Injuries: 1 Serious |
-| 帰還モードを 4 回解除したが、そのたびに数秒で戻していた。解除していれば手動で着陸できた | Analysis: exited RTH mode four times … reactivated RTH mode within a few seconds / could have manually landed the drone if he had exited RTH mode |
 | 飛行の前に制限区域を確かめ、着陸地点と帰る先の地点を制限区域から離す | Analysis: should have discovered the restricted zone during preflight planning and used a landing zone and home point farther away from the restricted zone |
+| 帰還モードを 4 回解除したが、そのたびに数秒で戻していた。解除していれば手動で着陸できた | Analysis: exited RTH mode four times … reactivated RTH mode within a few seconds / could have manually landed the drone if he had exited RTH mode |
 | （推定原因）飛んでいる機体に手を出さない | Probable Cause: the decision to physically hold onto the drone's landing gear in flight |
+
+正しい手順は、事故の連鎖を早く断てる順（飛行前の設定 → 降りないときの操作 → 最後に手を出さない）に並べた。報告書の推定原因は手でつかんだ判断で、飛行前の計画不足は寄与要因。
 
 緩衝帯の幅「約 20 m」は報告書の "about 66 ft wide" による。
 
