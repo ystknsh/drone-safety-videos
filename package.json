@@ -1,0 +1,8 @@
+{
+  "name": "drone-safety-videos",
+  "packageManager": "yarn@4.12.0",
+  "private": true,
+  "devDependencies": {
+    "three": "0.147.0"
+  }
+}

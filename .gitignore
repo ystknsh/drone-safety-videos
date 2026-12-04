@@ -9,4 +9,5 @@ output/
 scratch/
 
 node_modules/
+.yarn/
 .DS_Store
