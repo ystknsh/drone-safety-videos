@@ -182,31 +182,38 @@ function blendPose(a, b, k) {
 
 const IK = {
   maxStretch: 0.999,                          // never lock the elbow completely straight
+  minFold: 1.001,                             // nor fold it completely shut
   defaultPole: [0, -1, -0.4],                 // elbows point down and a little back (in the dummy's own frame)
+  fallbackPoles: [[0, 0, 1], [1, 0, 0]],      // used when the pole is parallel to the reach (dummy frame)
+  parallel: 1e-6,
 };
 
 // Two-bone arm IK: puts the centre of the hand on `target` (world). The elbow bends toward `pole`, a direction in
-// the dummy's own frame. Call after pose(); it overrides that side's shoulder and elbow. Targets out of reach get
-// the arm (nearly) straight, pointing at them.
+// the dummy's own frame. Call after pose(); it overrides that side's shoulder and elbow and straightens the wrist
+// (the solve treats the hand as part of the forearm). Targets outside the reachable shell — farther than the two
+// bones end to end, or nearer than their difference — get the closest reachable point in the same direction.
 function reachArm(dummy, side, target, pole = IK.defaultPole) {
   const D = DUMMY, shoulder = dummy.joints[`shoulder${side}`];
+  dummy.joints[`wrist${side}`].rotation.set(0, 0, 0);
   dummy.group.updateMatrixWorld(true);
   const S = shoulder.getWorldPosition(new THREE.Vector3());
   const upper = D.upperArm.elbow, lower = D.forearm.wrist + D.hand.drop;
   const toTarget = new THREE.Vector3().subVectors(target, S);
-  const reach = Math.min(toTarget.length(), (upper + lower) * IK.maxStretch);
-  const dir = toTarget.normalize();
+  const reach = Math.max(Math.abs(upper - lower) * IK.minFold, Math.min(toTarget.length(), (upper + lower) * IK.maxStretch));
+  const dir = toTarget.lengthSq() > IK.parallel ? toTarget.normalize() : dummyAxis(dummy, [0, 0, 1]);
   const cosShoulder = (upper * upper + reach * reach - lower * lower) / (2 * upper * reach);
   const elbowPos = S.clone().addScaledVector(dir, upper * cosShoulder)
     .addScaledVector(bendDirection(dummy, dir, pole), upper * Math.sqrt(Math.max(0, 1 - cosShoulder * cosShoulder)));
   setArm(shoulder, dummy.joints[`elbow${side}`], S, elbowPos, S.clone().addScaledVector(dir, reach));
 }
 
-// The pole direction made perpendicular to the shoulder->target line.
+const dummyAxis = (dummy, v) => new THREE.Vector3(...v).applyQuaternion(dummy.group.getWorldQuaternion(new THREE.Quaternion())).normalize();
+
+// The pole direction made perpendicular to the shoulder->target line (another axis when they are parallel).
 function bendDirection(dummy, dir, pole) {
-  const p = new THREE.Vector3(...pole).applyQuaternion(dummy.group.getWorldQuaternion(new THREE.Quaternion()));
-  const perp = p.addScaledVector(dir, -p.dot(dir));
-  return perp.lengthSq() > 1e-10 ? perp.normalize() : new THREE.Vector3(0, -1, 0);
+  const candidates = [pole, ...IK.fallbackPoles].map((p) => dummyAxis(dummy, p));
+  const perp = candidates.map((p) => p.addScaledVector(dir, -p.dot(dir))).find((p) => p.lengthSq() > IK.parallel);
+  return perp.normalize();
 }
 
 // Orient the shoulder so its local -y runs to the elbow and its local +z leans toward the hand, then bend the elbow.

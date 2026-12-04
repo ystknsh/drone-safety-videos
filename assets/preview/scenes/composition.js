@@ -25,7 +25,7 @@ function animateDummy(dummy, drone, t) {
 function gripProblems({ dummy, drone }, t) {
   if (t < TIMES.reach[1]) return [];
   const error = dummy.worldOf('handR').distanceTo(gripTarget(drone));
-  return error > GRIP.maxError_m ? [`hand is ${(error * 1000).toFixed(0)} mm off the grip (out of reach?)`] : [];
+  return error <= GRIP.maxError_m ? [] : [`hand is ${(error * 1000).toFixed(0)} mm off the grip (out of reach?)`];
 }
 
 function showMeasure(stage, world, t) {

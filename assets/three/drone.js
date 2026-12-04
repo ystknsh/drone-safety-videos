@@ -56,6 +56,7 @@ function bladeGeometry(x0 = 0, x1 = DRONE.blade_len_m) {
   else s.lineTo(x0, bladeHalfWidth(x0));
   s.closePath();
   const g = new THREE.ExtrudeGeometry(s, { depth: D.blade_t, bevelEnabled: false });
+  g.translate(0, 0, -D.blade_t / 2); // centre the thickness on the rotor plane (the hazard disc assumes this)
   g.rotateX(Math.PI / 2);
   return g;
 }
@@ -170,15 +171,18 @@ function makeDrone({ guards = false } = {}) {
   drone.armPoint = (index, along) => rotors[index].group.position.clone().multiplyScalar(along);
   drone.toWorld = (local) => { group.updateMatrixWorld(true); return group.localToWorld(local.clone()); };
   drone.setGuards(guards);
+  drone.setSpin(0, 0);
   return drone;
 }
 
 // turns: how many (visible) revolutions so far — use spinTurns() so speed changes stay continuous.
-// spin: 0 = stopped, 1 = full speed; drives the blur disc.
+// spin: 0 = stopped, 1 = full speed; drives the blur disc and whether the swept disc is a hazard at all
+// (a stopped rotor has no swept disc; its blades are not modelled as solids).
 function spinRotors(rotors, turns, spin) {
   rotors.forEach((r) => {
     r.hub.rotation.y = r.phase + r.direction * 2 * Math.PI * turns;
     r.blur.material.opacity = DRONE.blurOpacity * spin;
+    r.hub.userData.collider.active = spin > 0;
   });
 }
 
