@@ -24,10 +24,15 @@ const BEAT_GAP_S = 0.4;
 const threeScript = `<script src='https://cdn.jsdelivr.net/npm/three@${THREE_VERSION}/build/three.min.js'></script>`;
 const commonHtml = read(join(PREVIEW_DIR, "scenes", "common.html"));
 
+// <!--include:file--> in a scene's markup is replaced by that file of the video's scenes folder (markup two scenes
+// share, such as a map's base drawing).
+const INCLUDE = /<!--include:([\w.-]+)-->/g;
+const withIncludes = (video, html) => html.replace(INCLUDE, (_, file) => read(join(video.scenesDir, file)).trim());
+
 function sceneHtml(video, id) {
   const firstLine = sceneSource(id, video.scenesDir).split("\n", 1)[0];
   if (!firstLine.startsWith(HTML_MARKER)) throw new Error(`${video.id}/scenes/${id}.js: first line must start with "${HTML_MARKER}"`);
-  return firstLine.slice(HTML_MARKER.length);
+  return withIncludes(video, firstLine.slice(HTML_MARKER.length));
 }
 
 function beatOf(video, beat, silent) {

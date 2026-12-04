@@ -1,11 +1,11 @@
-// html: <canvas id="gl"></canvas><div class="title"><div class="no">正しい手順</div><div class="name">こうしていれば、けがは防げた</div></div><div class="steps"><div id="s1" class="tag safe">飛行前に制限区域を確かめ、着陸地点とホームポイントを区域から離す</div><div id="s2" class="tag safe">降りないときは帰還モードを解除し、手動で着陸させる</div><div id="s3" class="tag safe">飛んでいる機体には手を出さない</div></div>
+// html: <canvas id="gl"></canvas><div class="title"><div class="no">正しい手順 2・3</div><div class="name">こうしていれば、けがは防げた</div></div><div class="steps"><div id="s1" class="tag safe">飛行前に制限区域を確かめ、着陸地点とホームポイントを区域から離す</div><div id="s2" class="tag safe">降りないときは帰還モードを解除し、手動で着陸させる</div><div id="s3" class="tag safe">飛んでいる機体には手を出さない</div></div>
 // The safe version: the person stands back, the drone is flown off the car by hand and landed, the rotors stop.
 const SAFE = {
   personAt: [-1.9, 3.3], landAt: [1.2, 3.5],        // 3.1 m apart, in front of the car
-  // seconds, following the narration: each step appears as its sentence starts, and the drone is flown off the car
-  // as "手動で着陸させること" is said
-  move: [14.0, 17.0], descend: [17.0, 20.0], spinDown: [20.5, 21.9],
-  steps: [0.3, 9.5, 22.0],
+  // seconds, following the narration: step 1 (the previous beat's) is already up, the others appear as their sentences
+  // start, and the drone is flown off the car as "手動で着陸させること" is said
+  move: [4.6, 7.6], descend: [7.6, 10.6], spinDown: [11.0, 12.4],
+  steps: [-1, 0.3, 13.4],
 };
 
 function safeDrone(drone, t) {
