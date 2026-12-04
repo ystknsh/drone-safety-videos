@@ -12,7 +12,7 @@ const DUMMY = {
   head: { up: 0.19, r: 0.11, stretch: 1.15 },
   upperArm: { r: 0.05, len: 0.2, elbow: 0.31 },
   forearm: { r: 0.044, len: 0.18, wrist: 0.28 },
-  hand: { size: [0.08, 0.11, 0.035], drop: 0.065 },
+  hand: { size: [0.08, 0.11, 0.035], drop: 0.065, collider_r: 0.03 },
   hip: { out: 0.1, down: 0.05 },
   thigh: { r: 0.07, len: 0.3, knee: 0.44 },
   shin: { r: 0.058, len: 0.3, ankle: 0.43 },
@@ -20,6 +20,19 @@ const DUMMY = {
   joint_r_scale: 1.05,
   target_r: 0.055,
 };
+
+// Collider names that are not a body part themselves (joint balls, neck, feet) light up the part next to them.
+const COLLIDER_TO_PART = {
+  shoulderJointL: 'upperArmL', shoulderJointR: 'upperArmR', elbowJointL: 'forearmL', elbowJointR: 'forearmR',
+  hipJointL: 'thighL', hipJointR: 'thighR', kneeJointL: 'shinL', kneeJointR: 'shinR', footL: 'shinL', footR: 'shinR', neck: 'head',
+};
+const partOfCollider = (name) => COLLIDER_TO_PART[name] || name;
+
+const PART_LABELS_JA = {
+  head: '頭', torso: '胴', pelvis: '腰', upperArmL: '左上腕', upperArmR: '右上腕', forearmL: '左前腕', forearmR: '右前腕',
+  handL: '左手', handR: '右手', thighL: '左太もも', thighR: '右太もも', shinL: '左すね', shinR: '右すね',
+};
+const partLabelJa = (collider) => PART_LABELS_JA[partOfCollider(collider)] || collider;
 
 const DUMMY_NEUTRAL = {
   shoulderL: [0, 0, 8], shoulderR: [0, 0, -8], elbowL: [-8, 0, 0], elbowR: [-8, 0, 0],
@@ -39,14 +52,17 @@ function targetTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-function limb(r, len, mat, centreY) {
+const capsuleSpec = (r, halfLen) => ({ kind: 'capsule', r, half: new THREE.Vector3(0, halfLen, 0) });
+
+function limb(r, len, mat, centreY, name) {
   const m = shadowed(new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 16), mat));
   m.position.y = centreY;
-  return m;
+  return tagCollider(m, name, capsuleSpec(r, len / 2));
 }
 
-function jointBall(r, mat) {
-  return shadowed(new THREE.Mesh(new THREE.SphereGeometry(r * DUMMY.joint_r_scale, 16, 12), mat));
+function jointBall(r, mat, name) {
+  const radius = r * DUMMY.joint_r_scale;
+  return tagCollider(shadowed(new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), mat)), name, capsuleSpec(radius, 0));
 }
 
 function addTarget(parent, tex, position, normalY) {
@@ -65,11 +81,11 @@ function buildTorso(root, M, parts, joints) {
   const D = DUMMY, pelvis = new THREE.Group();
   pelvis.position.y = D.pelvis_y;
   root.add(pelvis);
-  parts.pelvis = limb(D.pelvis.r, D.pelvis.len, M.skin(), 0);
+  parts.pelvis = limb(D.pelvis.r, D.pelvis.len, M.skin(), 0, 'pelvis');
   parts.pelvis.rotation.z = Math.PI / 2;
   const spine = new THREE.Group();
   spine.position.y = D.spine_up;
-  parts.torso = limb(D.torso.r, D.torso.len, M.skin(), D.torso.centre);
+  parts.torso = limb(D.torso.r, D.torso.len, M.skin(), D.torso.centre, 'torso');
   spine.add(parts.torso);
   pelvis.add(parts.pelvis, spine);
   addTarget(spine, M.target, new THREE.Vector3(0, D.torso.centre + 0.08, D.torso.r + 0.002), 0);
@@ -80,8 +96,10 @@ function buildTorso(root, M, parts, joints) {
 function buildHead(spine, M, parts, joints) {
   const D = DUMMY, neck = new THREE.Group();
   neck.position.y = D.neck.up;
-  neck.add(limb(D.neck.r, D.neck.len, M.joint, D.neck.len / 2));
+  neck.add(limb(D.neck.r, D.neck.len, M.joint, D.neck.len / 2, 'neck'));
   parts.head = shadowed(new THREE.Mesh(new THREE.SphereGeometry(D.head.r, 32, 24), M.skin()));
+  // local units are divided by the y stretch, so this half-length becomes r * (stretch - 1) in the world
+  tagCollider(parts.head, 'head', capsuleSpec(D.head.r, D.head.r * (D.head.stretch - 1) / D.head.stretch));
   parts.head.scale.y = D.head.stretch;
   parts.head.position.y = D.head.up;
   neck.add(parts.head);
@@ -93,16 +111,17 @@ function buildHead(spine, M, parts, joints) {
 function buildArm(spine, M, parts, joints, side) {
   const D = DUMMY, sx = side === 'L' ? 1 : -1, shoulder = new THREE.Group();
   shoulder.position.set(sx * D.shoulder.out, D.shoulder.up, 0);
-  shoulder.add(jointBall(D.upperArm.r, M.joint));
-  parts[`upperArm${side}`] = limb(D.upperArm.r, D.upperArm.len, M.skin(), -D.upperArm.elbow / 2);
+  shoulder.add(jointBall(D.upperArm.r, M.joint, `shoulderJoint${side}`));
+  parts[`upperArm${side}`] = limb(D.upperArm.r, D.upperArm.len, M.skin(), -D.upperArm.elbow / 2, `upperArm${side}`);
   const elbow = new THREE.Group();
   elbow.position.y = -D.upperArm.elbow;
-  elbow.add(jointBall(D.forearm.r, M.joint));
-  parts[`forearm${side}`] = limb(D.forearm.r, D.forearm.len, M.skin(), -D.forearm.wrist / 2);
+  elbow.add(jointBall(D.forearm.r, M.joint, `elbowJoint${side}`));
+  parts[`forearm${side}`] = limb(D.forearm.r, D.forearm.len, M.skin(), -D.forearm.wrist / 2, `forearm${side}`);
   const wrist = new THREE.Group();
   wrist.position.y = -D.forearm.wrist;
   parts[`hand${side}`] = shadowed(new THREE.Mesh(new THREE.BoxGeometry(...D.hand.size), M.skin()));
   parts[`hand${side}`].position.y = -D.hand.drop;
+  tagCollider(parts[`hand${side}`], `hand${side}`, capsuleSpec(D.hand.collider_r, D.hand.size[1] / 2 - D.hand.collider_r));
   wrist.add(parts[`hand${side}`]);
   elbow.add(parts[`forearm${side}`], wrist);
   shoulder.add(parts[`upperArm${side}`], elbow);
@@ -113,13 +132,13 @@ function buildArm(spine, M, parts, joints, side) {
 function buildLeg(pelvis, M, parts, joints, side) {
   const D = DUMMY, sx = side === 'L' ? 1 : -1, hip = new THREE.Group();
   hip.position.set(sx * D.hip.out, -D.hip.down, 0);
-  hip.add(jointBall(D.thigh.r, M.joint));
-  parts[`thigh${side}`] = limb(D.thigh.r, D.thigh.len, M.skin(), -D.thigh.knee / 2);
+  hip.add(jointBall(D.thigh.r, M.joint, `hipJoint${side}`));
+  parts[`thigh${side}`] = limb(D.thigh.r, D.thigh.len, M.skin(), -D.thigh.knee / 2, `thigh${side}`);
   const knee = new THREE.Group();
   knee.position.y = -D.thigh.knee;
-  knee.add(jointBall(D.shin.r, M.joint));
-  parts[`shin${side}`] = limb(D.shin.r, D.shin.len, M.skin(), -D.shin.ankle / 2);
-  const foot = shadowed(new THREE.Mesh(new THREE.BoxGeometry(...D.foot.size), M.joint));
+  knee.add(jointBall(D.shin.r, M.joint, `kneeJoint${side}`));
+  parts[`shin${side}`] = limb(D.shin.r, D.shin.len, M.skin(), -D.shin.ankle / 2, `shin${side}`);
+  const foot = tagCollider(shadowed(new THREE.Mesh(new THREE.BoxGeometry(...D.foot.size), M.joint)), `foot${side}`, { kind: 'box' });
   foot.position.set(0, -D.shin.ankle - D.foot.size[1] / 2, D.foot.forward);
   knee.add(parts[`shin${side}`], foot);
   hip.add(parts[`thigh${side}`], knee);
@@ -133,14 +152,15 @@ function makeDummy() {
   buildHead(spine, M, parts, joints);
   ['L', 'R'].forEach((s) => { buildArm(spine, M, parts, joints, s); buildLeg(pelvis, M, parts, joints, s); });
   const dummy = { group, parts, joints };
-  dummy.pose = (p) => poseDummy(joints, { ...DUMMY_NEUTRAL, ...p });
-  dummy.hit = (part, k) => hitPart(parts[part], k);
+  dummy.pose = (p) => setJointAngles(joints, { ...DUMMY_NEUTRAL, ...p });
+  dummy.hit = (collider, k) => { const part = partOfCollider(collider); if (parts[part]) hitPart(parts[part], k); };
   dummy.worldOf = (part) => parts[part].getWorldPosition(new THREE.Vector3());
+  dummy.reach = (side, target, pole) => reachArm(dummy, side, target, pole);
   dummy.pose({});
   return dummy;
 }
 
-function poseDummy(joints, p) {
+function setJointAngles(joints, p) {
   Object.entries(p).forEach(([name, deg]) => { if (joints[name]) joints[name].rotation.set(deg[0] * DEG, deg[1] * DEG, deg[2] * DEG); });
 }
 
@@ -158,4 +178,62 @@ function blendPose(a, b, k) {
     out[name] = from.map((v, i) => lerp(v, to[i], k));
   });
   return out;
+}
+
+const IK = {
+  maxStretch: 0.999,                          // never lock the elbow completely straight
+  defaultPole: [0, -1, -0.4],                 // elbows point down and a little back (in the dummy's own frame)
+};
+
+// Two-bone arm IK: puts the centre of the hand on `target` (world). The elbow bends toward `pole`, a direction in
+// the dummy's own frame. Call after pose(); it overrides that side's shoulder and elbow. Targets out of reach get
+// the arm (nearly) straight, pointing at them.
+function reachArm(dummy, side, target, pole = IK.defaultPole) {
+  const D = DUMMY, shoulder = dummy.joints[`shoulder${side}`];
+  dummy.group.updateMatrixWorld(true);
+  const S = shoulder.getWorldPosition(new THREE.Vector3());
+  const upper = D.upperArm.elbow, lower = D.forearm.wrist + D.hand.drop;
+  const toTarget = new THREE.Vector3().subVectors(target, S);
+  const reach = Math.min(toTarget.length(), (upper + lower) * IK.maxStretch);
+  const dir = toTarget.normalize();
+  const cosShoulder = (upper * upper + reach * reach - lower * lower) / (2 * upper * reach);
+  const elbowPos = S.clone().addScaledVector(dir, upper * cosShoulder)
+    .addScaledVector(bendDirection(dummy, dir, pole), upper * Math.sqrt(Math.max(0, 1 - cosShoulder * cosShoulder)));
+  setArm(shoulder, dummy.joints[`elbow${side}`], S, elbowPos, S.clone().addScaledVector(dir, reach));
+}
+
+// The pole direction made perpendicular to the shoulder->target line.
+function bendDirection(dummy, dir, pole) {
+  const p = new THREE.Vector3(...pole).applyQuaternion(dummy.group.getWorldQuaternion(new THREE.Quaternion()));
+  const perp = p.addScaledVector(dir, -p.dot(dir));
+  return perp.lengthSq() > 1e-10 ? perp.normalize() : new THREE.Vector3(0, -1, 0);
+}
+
+// Orient the shoulder so its local -y runs to the elbow and its local +z leans toward the hand, then bend the elbow.
+function setArm(shoulder, elbow, S, E, H) {
+  const upperDir = E.clone().sub(S).normalize(), foreDir = H.clone().sub(E).normalize();
+  const yAxis = upperDir.clone().negate();
+  const zAxis = foreDir.clone().addScaledVector(upperDir, -foreDir.dot(upperDir));
+  if (zAxis.lengthSq() < 1e-10) zAxis.set(0, 0, 1).addScaledVector(upperDir, -upperDir.z);
+  zAxis.normalize();
+  const xAxis = new THREE.Vector3().crossVectors(yAxis, zAxis);
+  const worldQ = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis));
+  const parentQ = shoulder.parent.getWorldQuaternion(new THREE.Quaternion());
+  shoulder.quaternion.copy(parentQ.invert().multiply(worldQ));
+  elbow.rotation.set(-Math.acos(Math.max(-1, Math.min(1, upperDir.dot(foreDir)))), 0, 0);
+}
+
+// Arms sunk into the dummy's own body (an IK target behind the back, a pose that folds the arm into the chest).
+// Returns readable problems, empty when fine. Call after the matrices are up to date.
+const SELF_CHECK = {
+  arms: (side) => [`upperArm${side}`, `forearm${side}`, `hand${side}`],
+  body: ['torso', 'pelvis', 'head', 'thighL', 'thighR'],
+};
+function selfContacts(dummy) {
+  const shapes = collidersOf(dummy.group), named = (n) => shapes.filter((c) => c.name === n);
+  const armShapes = ['L', 'R'].flatMap((s) => SELF_CHECK.arms(s).flatMap(named));
+  const bodyShapes = SELF_CHECK.body.flatMap(named);
+  return armShapes.flatMap((a) => bodyShapes.map((b) => ({ a, b, gap: gapBetween(a, b) })))
+    .filter((p) => p.gap < -CONTACT.touch_m)
+    .map((p) => `${p.a.name} sinks ${(-p.gap * 1000).toFixed(0)} mm into ${p.b.name}`);
 }

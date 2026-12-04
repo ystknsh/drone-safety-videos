@@ -32,6 +32,9 @@ const droneMaterials = () => ({
 });
 
 const motorOffset = () => DRONE.diagonal_m / 2 / Math.SQRT2;
+// The swept disc of a spinning rotor: out to the rounded blade tip, as thick as the pitched blade.
+const rotorReach_m = () => DRONE.blade_len_m + DRONE.blade_tip_w / 2;
+const rotorHalfThickness_m = () => DRONE.blade_t / 2 + (DRONE.blade_root_w / 2) * Math.sin(DRONE.blade_pitch_deg * DEG);
 
 const bladeHalfWidth = (x) => lerp(DRONE.blade_root_w, DRONE.blade_tip_w, x / DRONE.blade_len_m) / 2;
 const breakAt_m = () => DRONE.blade_len_m * DRONE.broken_keep;
@@ -77,10 +80,11 @@ function makeGuard(mat) {
 function makeRotor(M, index, x, z) {
   const rotor = new THREE.Group();
   rotor.position.set(x, 0, z);
-  const motor = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(DRONE.motor_r, DRONE.motor_r, DRONE.motor_h, 24), M.motor));
+  const motor = tagCollider(shadowed(new THREE.Mesh(new THREE.CylinderGeometry(DRONE.motor_r, DRONE.motor_r, DRONE.motor_h, 24), M.motor)), `motor${index}`, { kind: 'box' });
   motor.position.y = DRONE.motor_h / 2;
   const hub = new THREE.Group();
   hub.position.y = DRONE.motor_h + DRONE.blade_t;
+  tagCollider(hub, `rotor${index}`, { kind: 'disc', solid: false, R: rotorReach_m(), halfThickness: rotorHalfThickness_m() });
   const blades = [makeBlade(M.prop, 0), makeBlade(M.prop, 1)];
   blades.forEach((b) => hub.add(b.pivot));
   const blur = new THREE.Mesh(new THREE.CircleGeometry(DRONE.blade_len_m, 64), M.blur);
@@ -94,20 +98,21 @@ function makeRotor(M, index, x, z) {
 }
 
 function addArm(group, mat, x, z) {
-  const arm = shadowed(makeRod(DRONE.arm_r, mat));
+  const arm = tagCollider(shadowed(makeRod(DRONE.arm_r, mat)), 'arm', { kind: 'rod' });
   rodBetween(arm, new THREE.Vector3(0, 0, 0), new THREE.Vector3(x, 0, z));
   group.add(arm);
 }
 
 function addBody(group, M) {
   const D = DRONE;
-  group.add(shadowed(new THREE.Mesh(new THREE.BoxGeometry(...D.body), M.shell)));
+  group.add(tagCollider(shadowed(new THREE.Mesh(new THREE.BoxGeometry(...D.body), M.shell)), 'body', { kind: 'box' }));
   const shell = shadowed(new THREE.Mesh(new THREE.SphereGeometry(D.shell_r, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), M.shell));
   shell.scale.set(1, 0.55, 1.3);
+  tagCollider(shell, 'shell', { kind: 'box' });
   shell.position.y = D.body[1] / 2;
-  const battery = shadowed(new THREE.Mesh(new THREE.BoxGeometry(...D.battery), M.battery));
+  const battery = tagCollider(shadowed(new THREE.Mesh(new THREE.BoxGeometry(...D.battery), M.battery)), 'battery', { kind: 'box' });
   battery.position.y = D.body[1] / 2 + D.shell_r * 0.55 + D.battery[1] / 2 - 0.01;
-  const gimbal = shadowed(new THREE.Mesh(new THREE.BoxGeometry(...D.gimbal), M.carbon));
+  const gimbal = tagCollider(shadowed(new THREE.Mesh(new THREE.BoxGeometry(...D.gimbal), M.carbon)), 'gimbal', { kind: 'box' });
   gimbal.position.set(0, -D.body[1] / 2 - D.gimbal[1] / 2, D.body[2] / 2 - D.gimbal[2]);
   group.add(shell, battery, gimbal);
   return battery;
@@ -118,15 +123,21 @@ function addLandingGear(group, mat) {
   [-1, 1].forEach((side) => {
     const x = side * D.gear_track / 2;
     [-1, 1].forEach((end) => {
-      const leg = shadowed(makeRod(D.gear_r, mat));
+      const leg = tagCollider(shadowed(makeRod(D.gear_r, mat)), 'leg', { kind: 'rod' });
       rodBetween(leg, new THREE.Vector3(x * 0.5, y0, end * D.skid_len * 0.25), new THREE.Vector3(x, y1, end * D.skid_len * 0.3));
       group.add(leg);
     });
-    const skid = shadowed(makeRod(D.gear_r, mat));
+    const skid = tagCollider(shadowed(makeRod(D.gear_r, mat)), side < 0 ? 'skidR' : 'skidL', { kind: 'rod' });
     rodBetween(skid, new THREE.Vector3(x, y1, -D.skid_len / 2), new THREE.Vector3(x, y1, D.skid_len / 2));
     group.add(skid);
   });
   return -y1 + D.gear_r; // height of the body centre above the ground when landed (skid bottom on the floor)
+}
+
+// A point on a landing skid in the drone's own frame. side: 'L' (+x) or 'R' (-x); along: 0 = rear end, 1 = nose end.
+function skidLocalPoint(side, along) {
+  const D = DRONE, x = (side === 'L' ? 1 : -1) * D.gear_track / 2;
+  return new THREE.Vector3(x, -D.body[1] / 2 - D.gear_h, lerp(-D.skid_len / 2, D.skid_len / 2, along));
 }
 
 function addNavLights(group, mat, rotors) {
@@ -155,6 +166,9 @@ function makeDrone({ guards = false } = {}) {
   drone.setSpin = (turns, spin) => spinRotors(rotors, turns, spin);
   drone.setBroken = (index, broken) => breakBlade(rotors[index], broken);
   drone.bladeMatrix = (index) => bladeWorldMatrix(rotors[index].blades[0].blade);
+  drone.skidPoint = (side, along) => skidLocalPoint(side, along);
+  drone.armPoint = (index, along) => rotors[index].group.position.clone().multiplyScalar(along);
+  drone.toWorld = (local) => { group.updateMatrixWorld(true); return group.localToWorld(local.clone()); };
   drone.setGuards(guards);
   return drone;
 }

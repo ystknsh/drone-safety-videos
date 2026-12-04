@@ -12,10 +12,10 @@
 
 ## 置き場所
 
-必要なもの: Node 24、ffmpeg（mulmocast は `npx mulmocast@latest` で使う）。読み上げを作るときは `.env` に `GEMINI_API_KEY`。
+必要なもの: Node 24、yarn、ffmpeg（mulmocast は `npx mulmocast@latest` で使う）。初回に `yarn install`（場面の検査が node で three.js を読む）。読み上げを作るときは `.env` に `GEMINI_API_KEY`。
 
 - `assets/` … 動画をまたいで使う 3D の部品（機体・ダミー人形・地面と計測の表示）。使い方と、見た目を確かめる動画の書き出し方は `assets/README.md`。フォルダの中で完結させ、あとで切り出せる形にしてある
-- `scripts/` … 台本（MulmoScript）を書き出すスクリプト
+- `scripts/` … 台本（MulmoScript）を書き出すスクリプトと、場面の検査（めり込み・接触）
 - `videos/<動画名>/` … 動画ごとの台本と出典のメモ（まだ無い）
 - `output/` … 生成物。Git には入れない
 
