@@ -17,7 +17,9 @@ function setup() {
   frag.rotation.y = 0.8;
   stage.scene.add(frag);
   const fragRing = makeZone(MARK_R_m, COLORS.danger);
-  fragRing.position.set(frag.position.x, 0, frag.position.z);
+  frag.updateMatrixWorld(true);
+  const fragCentre = new THREE.Box3().setFromObject(frag).getCenter(new THREE.Vector3());
+  fragRing.position.set(fragCentre.x, 0, fragCentre.z);
   const rotorRing = makeZone(MARK_R_m * 2.2, COLORS.danger);
   drones[2].rotors[0].group.add(rotorRing);
   rotorRing.position.y = DRONE.motor_h;
